@@ -160,7 +160,7 @@ A Bit of Everything and Hidden Gems use the original four question prompts per r
 
 - Privacy heading: `Public profiles and statistics`
 - Terms heading: `Public statistics`
-- Legal pages date: `Last updated: December 24, 2026`
+- Legal pages date: `Last updated: December 23, 2026`
 
 ## Queue and invite screen
 

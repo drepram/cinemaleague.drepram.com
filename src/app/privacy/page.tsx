@@ -46,7 +46,7 @@ export default function PrivacyPolicyPage() {
         heading: "How we use this information",
         paragraphs: [
           "We use the device identifier to recognize the same guest browser, return its ratings, pair players, authorize match snapshots, and apply rate limits. We use answers and match records to calculate scores, settle player and country ratings, show results, enforce the ranked-match rules, and prevent duplicate or overlapping matches.",
-          "Ranked matches affect ratings. Friend matches are unranked. A player leaderboard entry appears after five rated games in that mode. Country ratings appear after a ranked match between different countries. There is no limit on how often ranked matches between the same pair of players count.",
+          "Ranked matches affect ratings. Friend matches and bot-vs-bot scrimmages are unranked. A player leaderboard entry appears after five rated games in that mode. Country ratings appear after a ranked match between different countries. There is no limit on how often ranked matches between the same pair of players count.",
         ],
       },
       {
