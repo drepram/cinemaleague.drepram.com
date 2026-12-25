@@ -14,6 +14,9 @@ Options:
   --levels=10,25,50,100,200,300,400,500,750,1000  Parallel workers per ramp stage
   --stage-seconds=N      Duration per level (default: 10)
   --interval-ms=N        Minimum pause per worker between requests (default: 500)
+  --stats                Also request the public country and player statistics routes.
+                         They are limited per IP address (burst 60, then 2/s), so a
+                         ramp from one machine sees 429s beyond light load.
   --help                 Show this help
 
 The ramp stops early if a stage sees more than 5% network, 5xx, or rate-limit failures.`);
@@ -34,6 +37,12 @@ const routes = [
   { name: "country-leaderboard", path: "/v1/leaderboard?scope=countries&mode=mixed&limit=10" },
   { name: "player-leaderboard", path: "/v1/leaderboard?scope=players&mode=mixed&limit=10" },
 ];
+if (options.stats) {
+  routes.push(
+    { name: "country-stats", path: "/v1/countries/FR/stats" },
+    { name: "country-matches", path: "/v1/countries/FR/matches?limit=20" },
+  );
+}
 const agent = new https.Agent({ keepAlive: true, maxSockets: 11000, maxFreeSockets: 200 });
 
 function request(path, deviceId) {
@@ -127,6 +136,20 @@ async function runStage(workers) {
   return summary;
 }
 
+if (options.stats) {
+  const board = await fetch(new URL("/v1/leaderboard?scope=players&mode=mixed&limit=1", target), { signal: AbortSignal.timeout(10000) })
+    .then((response) => (response.ok ? response.json() : null), () => null);
+  const playerId = board?.entries?.[0]?.id;
+  if (playerId) {
+    routes.push(
+      { name: "player-stats", path: `/v1/players/${playerId}/stats` },
+      { name: "player-matches", path: `/v1/players/${playerId}/matches?limit=20` },
+    );
+  } else {
+    console.warn("No ranked player found; skipping the player statistics routes.");
+  }
+}
+
 const baseline = await request("/health", randomUUID());
 if (baseline.status !== 200) throw new Error(`Baseline health check failed (${baseline.status || baseline.error}). No load was started.`);
 console.log(`Target ${target.origin} is healthy. Starting read-only ramp: ${levels.join(" → ")} workers, ${stageSeconds}s per stage.`);
@@ -155,6 +178,7 @@ function parseArgs(args) {
   const parsed = {};
   for (const arg of args) {
     if (arg === "--help") parsed.help = true;
+    else if (arg === "--stats") parsed.stats = true;
     else if (arg.startsWith("--target=")) parsed.target = arg.slice("--target=".length);
     else if (arg.startsWith("--levels=")) parsed.levels = arg.slice("--levels=".length);
     else if (arg.startsWith("--stage-seconds=")) parsed.stageSeconds = arg.slice("--stage-seconds=".length);

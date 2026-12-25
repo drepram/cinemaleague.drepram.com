@@ -10,6 +10,11 @@ async function proxyApiRequest(request) {
   const headers = new Headers(request.headers);
   headers.delete("host");
   headers.delete("connection");
+  // Within one zone, Cloudflare builds the API's CF-Connecting-IP from x-real-ip. Set it to the
+  // visitor so a caller cannot choose their own rate-limit address.
+  const visitor = request.headers.get("cf-connecting-ip");
+  if (visitor) headers.set("x-real-ip", visitor);
+  else headers.delete("x-real-ip");
 
   const init = {
     method: request.method,

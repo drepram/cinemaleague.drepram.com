@@ -5,7 +5,7 @@
 1. Create or select a PostHog project and copy its **Project API key** (the public ingestion key, not a personal API key).
 2. Set `NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_HOST` in the build environment. Use `https://us.i.posthog.com` for US projects or `https://eu.i.posthog.com` for EU projects.
 3. Rebuild and deploy the static site after changing either value. The SDK is intentionally inert when no project key is configured.
-4. Analytics respects Do Not Track, disables autocapture, and disables session recordings. It sends only explicit product events and does not send device IDs, match IDs, invite codes, country, or answer text.
+4. Analytics respects Do Not Track, disables autocapture, and disables session recordings. It sends only explicit product events and does not send device IDs, match IDs, invite codes, country, or answer text. Player ids, countries and search text are removed from page addresses before an event is sent.
 
 ## Event catalog
 
@@ -27,6 +27,8 @@
 | `rematch_requested` | `game_mode` |
 | `rematch_started` | `game_mode`, `is_rated` |
 | `result_shared` | `destination` |
+| `player_stats_viewed` | `profile` (`own` or `other`), `game_mode`, `date_range` |
+| `country_stats_viewed` | none |
 
 ## Dashboard: Cinema League product health
 

@@ -6,6 +6,7 @@ import PostHogInit from "@/components/posthog-init";
 import { SOCIAL_CARD_IMAGE } from "@/lib/site-metadata";
 import "./globals.css";
 import "./legal.css";
+import "./stats.css";
 
 const dmSans = localFont({
   src: [

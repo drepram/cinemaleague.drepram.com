@@ -1,3 +1,5 @@
+"use client";
+
 import { FilmSlateIcon, FilmStripIcon, GlobeHemisphereWestIcon, HourglassMediumIcon, MegaphoneIcon, SketchLogoIcon, type Icon } from "@phosphor-icons/react";
 import type { GameMode } from "@/lib/game";
 

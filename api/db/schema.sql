@@ -163,4 +163,21 @@ CREATE TABLE IF NOT EXISTS rating_events (
   PRIMARY KEY (match_id, scope, subject_id)
 );
 
+-- Bots call the API from the server itself and used to be moved to the fallback country.
+UPDATE players AS p SET country_code = b.country_code
+FROM bot_devices b
+WHERE b.player_id = p.id AND p.is_bot AND p.country_code IS DISTINCT FROM b.country_code;
+
+-- Public player and country statistics.
+CREATE INDEX IF NOT EXISTS matches_player_a_completed_idx ON matches(player_a_id, completed_at DESC, id DESC) WHERE status = 'completed';
+CREATE INDEX IF NOT EXISTS matches_player_b_completed_idx ON matches(player_b_id, completed_at DESC, id DESC) WHERE status = 'completed';
+CREATE INDEX IF NOT EXISTS matches_country_a_completed_idx ON matches(country_a, completed_at DESC, id DESC) WHERE status = 'completed' AND rated AND country_a <> country_b;
+CREATE INDEX IF NOT EXISTS matches_country_b_completed_idx ON matches(country_b, completed_at DESC, id DESC) WHERE status = 'completed' AND rated AND country_a <> country_b;
+CREATE INDEX IF NOT EXISTS player_ratings_ranked_idx ON player_ratings(mode, rating DESC, player_id DESC) WHERE games >= 5;
+CREATE INDEX IF NOT EXISTS players_human_country_idx ON players(country_code) WHERE NOT is_bot;
 CREATE INDEX IF NOT EXISTS rating_events_subject_idx ON rating_events(subject_id, mode, created_at DESC);
+
+-- Chosen by signed-in players and shown publicly in place of the generated handle.
+ALTER TABLE players ADD COLUMN IF NOT EXISTS username text;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS username_changed_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS players_username_idx ON players (lower(username));

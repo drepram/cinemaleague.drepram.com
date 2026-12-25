@@ -21,6 +21,7 @@ try {
     });
     if (!response.ok) throw new Error(`Could not prepare bot for ${countryCode}: API returned ${response.status}`);
     const session = await response.json();
+    // The API derives a new guest's country from the request address, which is local here.
     await pool.query("UPDATE players SET is_bot = true, country_code = $2 WHERE id = $1", [session.playerId, countryCode]);
     await pool.query(
       `INSERT INTO bot_devices (country_code, player_id, device_id) VALUES ($1, $2, $3)

@@ -19,14 +19,16 @@ try {
     const matches = await client.query(
       `SELECT m.* FROM matches m
        WHERE m.status = 'completed' AND m.rated = true AND m.country_a <> m.country_b
-       ORDER BY m.created_at, m.id`,
+       ORDER BY m.completed_at, m.id`,
     );
     const ratings = new Map();
 
     for (const match of matches.rows) {
       const countries = [match.country_a, match.country_b];
       const old = countries.map((country) => ratings.get(`${match.mode}:${country}`) ?? { rating: 1500, games: 0 });
-      const resultA = matchResult(match.score_a, match.score_b);
+      const resultA = match.forfeit_player_id
+        ? (match.forfeit_player_id === match.player_a_id ? 0 : 1)
+        : matchResult(match.score_a, match.score_b);
       const results = [resultA, 1 - resultA];
       for (let index = 0; index < 2; index += 1) {
         const country = countries[index];

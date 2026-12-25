@@ -98,10 +98,22 @@ h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.045e
 .brand, .footer-brand { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; line-height: 1; letter-spacing: -.04em; white-space: nowrap; }
 .brand-mark-art { display: block; flex: none; width: 40px; height: 40px; }
 .topbar nav { display: flex; gap: 4px; margin-left: auto; font-size: 16px; font-weight: 600; white-space: nowrap; }
+/* The header has no room for every link, so some only appear in the narrow screen's menu. */
+.topbar nav:not(.mobile-nav-open) .nav-in-menu { display: none; }
 .topbar nav a, .header-profile-button { padding: 11px 10px; transition: background-color .12s; }
 .topbar nav a:hover, .header-profile-button:hover:not(:disabled) { background: rgba(244, 240, 223, .1); }
 .header-profile-button { display: flex; align-items: center; gap: 8px; border: 0; background: none; font-size: 16px; font-weight: 600; white-space: nowrap; }
 .header-profile-button:disabled { opacity: .65; cursor: not-allowed; }
+.nav-dropdown { position: relative; }
+.nav-dropdown > button { display: flex; align-items: center; gap: 6px; padding: 11px 10px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; transition: background-color .12s; }
+.nav-dropdown > button:hover, .nav-dropdown > button[aria-expanded="true"] { background: rgba(244, 240, 223, .1); }
+.nav-dropdown > button .icon { width: 14px; height: 14px; transition: rotate .2s var(--spring); }
+.nav-dropdown > button[aria-expanded="true"] .icon { rotate: 180deg; }
+.nav-dropdown-panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 10; display: none; min-width: 100%; padding: 6px; background: #20283a; box-shadow: 0 6px 0 var(--slate-side); }
+.nav-dropdown-panel[data-open] { display: grid; }
+.mobile-nav-open .nav-dropdown > button { width: 100%; pointer-events: none; color: var(--soft); }
+.mobile-nav-open .nav-dropdown > button .icon { display: none; }
+.mobile-nav-open .nav-dropdown-panel { position: static; display: grid; padding: 0 0 0 12px; background: none; box-shadow: none; }
 .nav-menu-button { --travel: 4px; display: none; place-items: center; flex: none; width: 46px; height: 40px; padding: 0; font-size: 19px; }
 
 .back-button { display: flex; align-items: center; gap: 10px; height: 44px; margin-left: auto; padding: 0 4px; border: 0; background: none; font-weight: 600; white-space: nowrap; }
@@ -129,6 +141,7 @@ h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.045e
 /* ---- Home ---- */
 .home-content { width: var(--page); margin: 0 auto; padding: 8px 0 28px; }
 .mode-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.mode-grid-all { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .mode-card { display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: 118px; padding: 18px 6px 12px; }
 .mode-card .icon { width: 34px; height: 34px; color: var(--gold); }
 .mode-card strong { font-size: 15px; line-height: 1.2; text-wrap: balance; }
@@ -179,6 +192,13 @@ h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.045e
 .rating-chart .rating-chart-start { stroke: rgba(244, 240, 223, .3); stroke-width: 2; stroke-dasharray: 5 6; }
 .rating-chart .rating-chart-area { fill: rgba(233, 210, 104, .13); stroke: none; }
 
+.device-stats-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.streak-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--gold); color: var(--on-gold); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.streak-chip strong { font-size: 18px; line-height: 1.2; }
+.streak-chip .icon { width: 20px; height: 20px; }
+/* Still open today: an outline instead of a filled chip. */
+.streak-chip-open { background: transparent; color: var(--gold); border: 2px dashed var(--gold); padding: 4px 10px; }
+
 /* ---- Country rankings ---- */
 .table-section { padding: 20px 0 72px; }
 .table-layout { width: var(--page); margin: 0 auto; }
@@ -195,6 +215,7 @@ h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.045e
 /* The column names appear once, between the podium and the list. */
 .rankings-head { display: grid; grid-template-columns: var(--columns); grid-row: 2; grid-column: 1 / -1; padding: 0 16px 8px; font-size: 15px; font-weight: 500; text-align: right; color: var(--soft); }
 .rankings-head span:first-child { grid-column: 4; }
+.rankings-head span:last-child { justify-self: end; white-space: nowrap; }
 
 .podium { display: flex; flex-direction: column; grid-row: 1; justify-content: flex-start; min-height: 220px; margin-bottom: 14px; padding: 18px 10px 14px; background: var(--medal) !important; color: var(--on-gold); text-align: center; animation: rise .4s cubic-bezier(.2, .9, .3, 1) backwards; }
 .podium-1 { --medal: var(--gold); grid-column: 2; min-height: 286px; animation-delay: .16s; }
@@ -212,6 +233,11 @@ h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.045e
 .ranking-yours:not(.podium) { min-height: 88px; background: var(--slate); }
 .ranking-yours:not(.podium) :is(b, strong, .ranking-rating) { color: var(--gold); }
 .ranking-yours:not(.podium) > :is(b, .leaderboard-country-flag, .ranking-rating, .ranking-games) { grid-row: 1 / 3; }
+.ranking-yours.ranking-own { min-height: 56px; margin-top: 8px; }
+.ranking-yours.ranking-own > * { grid-row: 1; }
+.ranking-own > .row-link { grid-row: auto; }
+.rankings-toggle { display: block; min-height: 48px; margin: 14px auto 0; padding: 0 20px; border: 0; background: none; font-size: 17px; font-weight: 700; text-decoration: underline 2px rgba(244, 240, 223, .4); text-underline-offset: 7px; transition: text-decoration-color .12s; }
+.rankings-toggle:hover { text-decoration-color: var(--gold); }
 .chase { display: flex; grid-column: 3; align-items: center; gap: 8px; margin-top: 10px; font-size: 16px; font-weight: 700; line-height: 1; white-space: nowrap; }
 .chase-bar { flex: 1; height: 10px; background: linear-gradient(90deg, var(--gold) var(--fill), rgba(244, 240, 223, .24) 0); }
 .podium .chase-bar { display: none; }
@@ -306,6 +332,8 @@ h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.045e
 .result-country-flag { margin-right: 10px; font-size: 28px; }
 .result-note, .result-rating-note { margin-top: 18px; font-size: 17px; line-height: 1.5; color: var(--soft); text-wrap: balance; }
 
+.result-streak { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 18px; font-size: 17px; font-weight: 700; }
+.result-streak .icon { color: var(--gold); }
 .rating-result { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 36px; margin-top: 28px; padding: 24px; background: var(--panel); text-align: left; }
 .rating-total { display: flex; align-items: center; gap: 16px; }
 .rating-total strong { font-size: 76px; line-height: .9; letter-spacing: -.055em; color: var(--gold); font-variant-numeric: tabular-nums; }
@@ -348,6 +376,28 @@ h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.045e
 }
 .share-ticket::before { content: ""; position: absolute; inset: 7px auto 7px 56px; border-left: 3px dotted #a5a08c; }
 .share-ticket .icon { position: absolute; left: 20px; width: 22px; height: 22px; }
+/* ---- Links to the stats pages: one real link per card or row, stretched over it. Linked things lift like keys. ---- */
+.device-stats, .ranking { position: relative; }
+.device-stats-link::after { content: ""; }
+.device-stats-link::after, .row-link { position: absolute; inset: 0; z-index: 1; }
+.device-stats-link:focus-visible { outline: none; }
+.device-stats:has(.device-stats-link:focus-visible) .player-stats { outline: 3px solid var(--gold); outline-offset: 2px; }
+.row-link:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+.podium .row-link:focus-visible { outline-color: var(--on-gold); }
+/* The hit area reaches under a lifted item, so a pointer on its bottom edge does not make it flicker. */
+.ranking .row-link::after, .own-country-link::after { content: ""; position: absolute; inset: 0 0 -8px; }
+.device-stats .player-stats, .ranking, .own-country-link { transition: translate .18s var(--spring), box-shadow .18s var(--spring), background-color .12s; }
+.own-country-link { position: relative; display: flex; align-items: center; min-height: 56px; padding: 0 16px; background: var(--slate); font-weight: 700; }
+.own-country-link > span { display: flex; align-items: center; gap: 10px; min-width: 0; }
+[data-stats-link][aria-disabled="true"], [data-stats-link][aria-disabled="true"]::after { cursor: wait; }
+@media (hover: hover) {
+  .device-stats:hover .player-stats { translate: 0 -5px; background: var(--slate); box-shadow: 0 5px 0 var(--slate-side); }
+  .ranking:not(.podium):has(.row-link):hover, .own-country-link:hover { z-index: 1; translate: 0 -4px; background: var(--slate); box-shadow: 0 4px 0 var(--slate-side); }
+  .podium:has(.row-link):hover { translate: 0 -8px; box-shadow: 0 8px 0 color-mix(in srgb, var(--medal) 58%, #000); }
+}
+/* Pressing works on touch screens too, which have no hover. */
+.device-stats:has(.device-stats-link:active) .player-stats, .ranking:has(.row-link:active), .own-country-link:active { translate: 0 2px; box-shadow: none; }
+
 @media (hover: hover) { .result-actions .share-ticket:hover { transform: translateY(-4px) rotate(-1.2deg); } }
 .result-actions .share-ticket:active { transform: translateY(2px); }
 
@@ -373,6 +423,8 @@ h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.045e
 
 @media (max-width: 760px) {
   .topbar nav { display: none; }
+  .mode-grid-all { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .mode-grid-all > :first-child { grid-column: 1 / -1; }
   .topbar .mobile-nav-open { position: absolute; top: 100%; right: 0; z-index: 10; display: grid; min-width: 180px; padding: 8px; background: #20283a; box-shadow: 0 6px 0 var(--slate-side); }
   .header-profile-button { margin-left: auto; }
   .nav-menu-button { display: grid; }
@@ -459,3 +511,54 @@ h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.045e
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .confetti { display: none; }
 }
+
+/* ---- Pages besides the home page: the same column, headings and panels ---- */
+.page-shell { display: flex; flex-direction: column; }
+.page-main { flex: 1 0 auto; width: var(--page); min-width: 0; margin: 0 auto; padding: 8px 0 72px; }
+.page-title { margin-bottom: 28px; font: 400 clamp(40px, 6.6vw, 62px)/1.05 var(--display); letter-spacing: -.025em; overflow-wrap: anywhere; }
+.page-section { margin-top: 48px; }
+.page-note { margin-top: 7px; font-size: 15px; line-height: 1.4; color: var(--soft); }
+p.page-note + * { margin-top: 16px; }
+.page-panel { display: grid; justify-items: start; gap: 16px; margin-top: 16px; padding: 24px; background: var(--panel); line-height: 1.5; }
+.page-panel .page-note { margin: 0; }
+.page-button { margin-top: 16px; }
+.page-panel .page-button { margin-top: 0; }
+.page-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.page-panel .page-actions { margin-top: 0; }
+.username-row { justify-self: stretch; }
+.username-row input { letter-spacing: 0; }
+.form-error { color: var(--wrong-text); font-weight: 700; }
+.link-button { padding: 0; border: 0; background: none; color: var(--gold); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.player-rankings { margin: 0; padding: 0; list-style: none; }
+.player-rankings .podium strong { font-size: 16px; }
+.player-rankings .ranking-yours.podium { outline: 3px solid var(--cream); outline-offset: -3px; }
+.player-rankings .ranking-yours:not(.podium) { min-height: 56px; }
+.player-rankings .ranking-yours:not(.podium) > :is(b, .leaderboard-country-flag, .ranking-rating, .ranking-games) { grid-row: auto; }
+@media (max-width: 560px) { .player-rankings .podium strong { font-size: 12px; letter-spacing: -.02em; overflow-wrap: anywhere; } }
+
+/* ---- A heading's explanation: a cream slip that floats after the cursor ---- */
+.info-row { display: flex; flex: 1; min-width: 0; }
+.info-tip { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.info-tip button { display: flex; flex: none; padding: 4px; border: 0; border-radius: 50%; background: none; color: var(--soft); font-size: 20px; cursor: help; transition: color .15s, background-color .15s, scale .25s var(--spring), rotate .25s var(--spring); }
+.info-tip.tip-on button { background: var(--gold); color: var(--on-gold); scale: 1.18; rotate: 12deg; }
+.info-tip button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.info-bubble { position: fixed; top: 0; left: 0; z-index: 40; visibility: hidden; width: max-content; max-width: min(300px, 100vw - 16px); pointer-events: none; white-space: pre-line; }
+.info-bubble > div { padding: 12px 15px; background: var(--cream); color: var(--navy); font: 600 14px/1.45 var(--sans); box-shadow: 0 5px 0 #a5a08c, 0 18px 32px rgba(8, 11, 20, .45); transform-origin: 20px 0; animation: tip-pop .28s var(--spring); }
+@keyframes tip-pop { from { opacity: 0; scale: .7; translate: 0 -8px; } }
+
+/* ---- Leaderboard filters and pages ---- */
+.board-filters { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; margin-top: 24px; }
+.board-filters :is(input, select) { min-width: 0; width: 100%; height: 50px; padding: 0 16px; border: 0; border-radius: 0; background: #131927; box-shadow: inset 0 3px 6px rgba(0, 0, 0, .45); color: var(--cream); font: 600 16px var(--sans); }
+.board-filters input::placeholder { color: var(--soft); font-weight: 400; }
+.board-filters :is(input, select):focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+#top-players { scroll-margin-top: 16px; }
+.rankings-flat .rankings-head { grid-row: 1; }
+.board-stale { opacity: .55; transition: opacity .15s .2s; }
+.pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 20px; font-variant-numeric: tabular-nums; }
+.pager .button { padding: 0 14px; }
+.pager .pager-number { min-width: 44px; padding: 0 8px; }
+.pager .button[aria-current="page"] { --face: var(--cream); --side: #a5a08c; --on: var(--navy); }
+.pager .button:disabled { cursor: not-allowed; opacity: .5; }
+@media (max-width: 420px) { .pager { gap: 4px; } .pager .button { padding: 0 8px; font-size: 14px; } .pager .pager-number { min-width: 34px; padding: 0 4px; } }
+@media (max-width: 560px) { .board-filters { grid-template-columns: minmax(0, 1fr); } .pager { gap: 6px; } .pager .button { padding: 0 10px; } }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import CountryFlag from "@/components/country-flag";
 
 export type BoardEntry = { rank: number; id: string; country: string; rating: number; games: number; wins: number; draws: number; losses: number };
@@ -20,11 +21,16 @@ function Chase({ entries, index }: { entries: BoardEntry[]; index: number }) {
   );
 }
 
-export default function CountryRankings({ entries, country, emptyMessage }: { entries: BoardEntry[]; country: string; emptyMessage: string }) {
+export default function CountryRankings({ entries, own, country, emptyMessage, rowLink }: { own?: BoardEntry | null; entries: BoardEntry[]; country: string; emptyMessage: string; rowLink: (country: string) => React.ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? entries : entries.slice(0, 10);
+  // Your country stays in view with its real place when it is not among the rows shown.
+  const below = shown.some((entry) => entry.country === country) ? null : entries.find((entry) => entry.country === country) ?? own ?? null;
   if (entries.length === 0) return <p className="leaderboard-empty">{emptyMessage}</p>;
   return (
+    <>
     <div className="rankings">
-      {entries.map((entry, index) => (
+      {shown.map((entry, index) => (
         <div className={`ranking ${index < 3 ? `podium podium-${index + 1}` : ""} ${entry.country === country ? "ranking-yours" : ""}`} key={entry.id}>
           <b>{index + 1}</b>
           <CountryFlag country={entry.country} className="leaderboard-country-flag" />
@@ -32,9 +38,22 @@ export default function CountryRankings({ entries, country, emptyMessage }: { en
           {entry.country === country && <Chase entries={entries} index={index} />}
           <span className="ranking-rating">{entry.rating}</span>
           {index > 2 && <span className="ranking-games">{entry.games}</span>}
+          {rowLink(entry.country)}
         </div>
       ))}
+      {below && (
+        <div className="ranking ranking-yours ranking-own">
+          <b>{below.rank}</b>
+          <CountryFlag country={below.country} className="leaderboard-country-flag" />
+          <strong>{below.country}</strong>
+          <span className="ranking-rating">{below.rating}</span>
+          <span className="ranking-games">{below.games}</span>
+          {rowLink(below.country)}
+        </div>
+      )}
       {entries.length > 3 && <div className="rankings-head"><span>Rating</span><span>Games</span></div>}
     </div>
+    {entries.length > 10 && <button type="button" className="rankings-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "Show top 10" : `Show all ${entries.length} countries`}</button>}
+    </>
   );
 }

@@ -29,7 +29,7 @@ export default function LegalPage({
         <p className="legal-eyebrow">Cinema League · Legal</p>
         <h1>{title}</h1>
         <p className="legal-introduction">{introduction}</p>
-        <p className="legal-updated">Last updated: December 22, 2026</p>
+        <p className="legal-updated">Last updated: December 24, 2026</p>
         {sections.map((section) => (
           <section className="legal-section" key={section.heading}>
             <h2>{section.heading}</h2>

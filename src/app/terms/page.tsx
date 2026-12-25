@@ -29,14 +29,20 @@ export default function TermsOfUsePage() {
         heading: "Playing Cinema League",
         paragraphs: [
           "Cinema League is a five-question film quiz. You can play as a guest or optionally sign in with Google to use the same player profile across devices. Guest profiles use a random ID stored in the browser and do not provide cross-device recovery until linked to Google.",
-          "The available modes are A Bit of Everything, Hidden Gems, Name That Film, Who Directed It?, Where's It From?, and When Was It Made? Hidden Gems uses catalogue audience-size data to select less familiar films. Match availability and opponents can vary; public matchmaking may pair you with a bot opponent.",
+          "The available modes are A Bit of Everything, Hidden Gems, Name That Film, Who Directed It?, Where's It From?, and When Was It Made? Hidden Gems uses catalogue audience-size data to select less familiar films. Match availability and opponents can vary.",
         ],
       },
       {
         heading: "Ranked matches and ratings",
         paragraphs: [
-          "Every completed ranked public match updates both players’ ratings and, when the countries differ, both country ratings—including matches against bot opponents. Friend matches and bot-vs-bot scrimmages are unranked. Country and player leaderboards follow their published eligibility rules. Ratings are game results, not a statement about the worth of a player or country, and can change as matches are recorded or rules are updated.",
+          "Every completed ranked public match updates both players’ ratings and, when the countries differ, both country ratings. Friend matches are unranked. Country and player leaderboards follow their published eligibility rules. Ratings are game results, not a statement about the worth of a player or country, and can change as matches are recorded or rules are updated.",
           "A ranked match that you leave is recorded as a forfeit. The losing player’s Elo penalty is doubled under the current rules. Joining a friend invite while you have an active match automatically forfeits that active match before the friend match begins.",
+        ],
+      },
+      {
+        heading: "Public statistics",
+        paragraphs: [
+          "Player and country statistics are public. By playing, you agree that your profile can be viewed under a generated handle, or a username you choose, by anyone, including anyone who has its link. A username must not impersonate anyone or be abusive; the service may change or remove one that does. This includes ranked statistics, match history with opponents, the countries in each match, the answers given, and matches played per day. Names, email addresses, and Google account data are not shown. The Privacy policy lists what appears on these pages.",
         ],
       },
       {
@@ -45,7 +51,7 @@ export default function TermsOfUsePage() {
           "Friend matches are unranked and do not change player or country ratings.",
           "An invite code or link is a bearer link: anyone who has it can attempt to join. Unmatched invites expire after 30 minutes. Share invite links only with the people you intend to invite.",
           "Opening a friend invite while you are in an active match ends that match as a forfeit before joining the friend match.",
-          "A human rematch starts only after both players agree to the same category. A bot opponent accepts rematches automatically.",
+          "A human rematch starts only after both players agree to the same category.",
         ],
       },
       {

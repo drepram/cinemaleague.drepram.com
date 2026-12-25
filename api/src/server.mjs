@@ -9,15 +9,18 @@ import { fileURLToPath } from "node:url";
 import { config } from "./config.mjs";
 import { getFilmCatalog } from "./catalog.mjs";
 import { calculateElo, matchResult } from "./elo.mjs";
-import { answerPoints, createQuestions } from "./game.mjs";
+import { answerPoints, createQuestions, timeoutAnswerKey } from "./game.mjs";
 import { chooseOpponent, removePlayerFromQueues } from "./matchmaking.mjs";
 import { getLeaderboard, updateLeaderboardIndexes } from "./leaderboard.mjs";
 import { releaseLock, tryTakeToken } from "./redis-ops.mjs";
 import { createMatchAtomically, lockPlayers } from "./match-creation.mjs";
 import { rematchModesMatch, voteRematchMode } from "./rematch-policy.mjs";
 import { getPlayerRatings } from "./player-ratings.mjs";
-import { countryFromRequestIp, countryNames } from "./countries.mjs";
+import { getAccount, getPlayerBoard, setUsername } from "./accounts.mjs";
+import { countryFromRequestIp, countryNames, countryRefFromName } from "./countries.mjs";
 import { canonicalDomain, canonicalRedirectForRequest } from "./domain-routing.mjs";
+import { clientAddress } from "./client-address.mjs";
+import { getCountryMatches, getCountryStats, getPlayerMatch, getPlayerMatches, getPlayerStats, getPlayerStreaks, playerHandle, playerRef, readCountry, readSnapshot } from "./stats.mjs";
 import { clearGoogleSessionCookie, googleProfileFromPayload, googleSessionCookie, googleSessionCookieName, googleSessionTtlSeconds, readCookie } from "./google-auth.mjs";
 
 const app = Fastify({ logger: true, trustProxy: true, bodyLimit: 24 * 1024 });
@@ -43,9 +46,15 @@ app.addHook("onRequest", async (request, reply) => {
   if (redirectLocation) return reply.code(308).header("Location", redirectLocation).send();
   if (request.url === "/health") return;
   try {
-    const deviceId = request.headers["x-device-id"];
-    const identity = typeof deviceId === "string" ? createHash("sha256").update(deviceId).digest("hex") : request.ip;
-    const limit = await tryTakeToken(redis, `rate:api:${identity}`, { capacity: 90, refillPerSecond: 3 });
+    let limit;
+    if (request.routeOptions?.config?.publicStats) {
+      // Public reads are limited per address: a device ID is free to rotate.
+      limit = await tryTakeToken(redis, `rate:stats:${clientAddress(request)}`, { capacity: 60, refillPerSecond: 2 });
+    } else {
+      const deviceId = request.headers["x-device-id"];
+      const identity = typeof deviceId === "string" ? createHash("sha256").update(deviceId).digest("hex") : request.ip;
+      limit = await tryTakeToken(redis, `rate:api:${identity}`, { capacity: 90, refillPerSecond: 3 });
+    }
     if (!limit.allowed) {
       return reply.header("Retry-After", String(Math.max(1, Math.ceil(limit.waitMs / 1000)))).code(429).send({ error: "rate_limited", message: "Too many requests. Wait a moment and try again.", retryAfterMs: limit.waitMs });
     }
@@ -67,6 +76,13 @@ function readDeviceId(request) {
   return value.toLowerCase();
 }
 
+// Bots call from the server itself, so their country comes from bot_devices, never the request address.
+function keepBotCountry(otherwise) {
+  return `CASE WHEN players.is_bot
+    THEN COALESCE((SELECT b.country_code FROM bot_devices b WHERE b.player_id = players.id), players.country_code)
+    ELSE ${otherwise} END`;
+}
+
 async function ensurePlayer(deviceId, countryCode) {
   if (countryCode !== undefined && !countryNames.has(countryCode)) throw fail(400, "invalid_country", "Choose a supported country.");
   const deviceHash = createHash("sha256").update(deviceId).digest("hex");
@@ -75,10 +91,7 @@ async function ensurePlayer(deviceId, countryCode) {
     `INSERT INTO players (id, device_id_hash, country_code)
      VALUES ($1, $2, COALESCE($3, 'Indonesia'))
      ON CONFLICT (device_id_hash) DO UPDATE
-       SET last_seen_at = now(), country_code = CASE
-         WHEN players.is_bot THEN players.country_code
-         ELSE COALESCE($3, players.country_code)
-       END
+       SET last_seen_at = now(), country_code = ${keepBotCountry("COALESCE($3, players.country_code)")}
      RETURNING id, country_code, created_at`,
     [id, deviceHash, countryCode ?? null],
   );
@@ -111,7 +124,7 @@ async function resolvePlayer(request) {
     if (result.rows[0]) {
       await pool.query("UPDATE auth_sessions SET last_seen_at = now() WHERE token_hash = $1", [tokenHash]);
       const updated = await pool.query(
-        "UPDATE players SET last_seen_at = now(), country_code = $2 WHERE id = $1 RETURNING id, country_code, created_at",
+        `UPDATE players SET last_seen_at = now(), country_code = ${keepBotCountry("$2")} WHERE id = $1 RETURNING id, country_code, created_at`,
         [result.rows[0].id, countryCode],
       );
       return {
@@ -377,7 +390,7 @@ async function advanceMatch(matchId) {
           await client.query(
             `INSERT INTO match_answers (match_id, round_index, player_id, option_index, is_correct, idempotency_key)
              VALUES ($1, $2, $3, -1, false, $4) ON CONFLICT DO NOTHING`,
-            [matchId, match.current_round, playerId, `timeout:${match.current_round}:${playerId}`],
+            [matchId, match.current_round, playerId, timeoutAnswerKey(matchId, match.current_round, playerId)],
           );
         }
       }
@@ -523,7 +536,7 @@ app.get("/api/films", async (_request, reply) => reply.header("Cache-Control", "
 
 app.post("/v1/guest/session", async (request, reply) => {
   const player = await resolvePlayer(request);
-  return reply.code(200).send({ playerId: player.id, countryCode: player.country_code, identity: player.identity, googleProfile: player.googleProfile, googleAuthAvailable: Boolean(config.googleClientId && config.googleClientSecret), activeMatchId: await activeMatchFor(player.id), pendingInvite: await pendingInviteFor(player.id), ratings: await getPlayerRatings(pool, player.id) });
+  return reply.code(200).send({ playerId: player.id, countryCode: player.country_code, identity: player.identity, googleProfile: player.googleProfile, googleAuthAvailable: Boolean(config.googleClientId && config.googleClientSecret), ...(await getAccount(pool, player.id)), activeMatchId: await activeMatchFor(player.id), pendingInvite: await pendingInviteFor(player.id), ratings: await getPlayerRatings(pool, player.id) });
 });
 
 app.post("/v1/auth/google/start", async (request) => {
@@ -623,7 +636,12 @@ app.patch("/v1/me/country", async () => {
 
 app.get("/v1/me", async (request) => {
   const player = await resolvePlayer(request);
-  return { playerId: player.id, countryCode: player.country_code, identity: player.identity, googleProfile: player.googleProfile, activeMatchId: await activeMatchFor(player.id), pendingInvite: await pendingInviteFor(player.id), ratings: await getPlayerRatings(pool, player.id) };
+  return { playerId: player.id, countryCode: player.country_code, identity: player.identity, googleProfile: player.googleProfile, ...(await getAccount(pool, player.id)), activeMatchId: await activeMatchFor(player.id), pendingInvite: await pendingInviteFor(player.id), ratings: await getPlayerRatings(pool, player.id) };
+});
+
+app.patch("/v1/me/username", async (request) => {
+  const player = await resolvePlayer(request);
+  return setUsername(pool, player, request.body?.username);
 });
 
 app.get("/v1/leaderboard", async (request) => {
@@ -633,8 +651,28 @@ app.get("/v1/leaderboard", async (request) => {
   const requestedLimit = Number(request.query.limit ?? 50);
   if (!Number.isInteger(requestedLimit) || requestedLimit < 1) throw fail(400, "invalid_limit", "Limit must be a positive whole number.");
   const limit = Math.min(100, requestedLimit);
-  return getLeaderboard(redis, pool, { mode, scope, limit });
+  const country = request.query.country ? readCountry(request.query.country) : null;
+  return getLeaderboard(redis, pool, { mode, scope, limit, country });
 });
+
+// Public read-only statistics: no device ID, and no player is created or modified.
+const publicStats = { config: { publicStats: true } };
+app.get("/v1/leaderboard/players", publicStats, (request) => readSnapshot(pool, (db) => getPlayerBoard(db, {
+  mode: checkMode(request.query.mode ?? "mixed"),
+  page: request.query.page,
+  search: request.query.q,
+  country: request.query.country ? readCountry(request.query.country) : null,
+  playerId: request.query.player,
+  toCountry: countryRefFromName,
+  handleOf: playerHandle,
+  toRef: (row) => playerRef(row.player_id, row.country_code, row.username),
+})));
+app.get("/v1/players/:playerId/stats", publicStats, (request) => getPlayerStats(pool, redis, { playerId: request.params.playerId, query: request.query }));
+app.get("/v1/players/:playerId/streaks", publicStats, (request) => getPlayerStreaks(pool, redis, { playerId: request.params.playerId }));
+app.get("/v1/players/:playerId/matches", publicStats, (request) => getPlayerMatches(pool, { playerId: request.params.playerId, query: request.query }));
+app.get("/v1/players/:playerId/matches/:matchId", publicStats, (request) => getPlayerMatch(pool, { playerId: request.params.playerId, matchId: request.params.matchId }));
+app.get("/v1/countries/:code/stats", publicStats, (request) => getCountryStats(pool, redis, { code: request.params.code, query: request.query }));
+app.get("/v1/countries/:code/matches", publicStats, (request) => getCountryMatches(pool, { code: request.params.code, query: request.query }));
 
 app.post("/v1/matches/queue", async (request) => {
   const player = await resolvePlayer(request);
@@ -917,7 +955,7 @@ app.post("/v1/matches/:id/rematch", async (request) => {
       return rematchState(match, player.id);
     }
     const opponentId = player.id === match.player_a_id ? match.player_b_id : match.player_a_id;
-    const opponentResult = await pool.query("SELECT is_bot FROM players WHERE id = $1", [opponentId]);
+    const opponentResult = await pool.query("SELECT is_bot, country_code FROM players WHERE id = $1", [opponentId]);
     state.modeVotes = voteRematchMode(state.modeVotes, player.id, opponentId, requestedMode, opponentResult.rows[0]?.is_bot === true);
     state.mode = requestedMode;
     state.updatedBy = player.id;
@@ -930,7 +968,10 @@ app.post("/v1/matches/:id/rematch", async (request) => {
     const questions = createQuestions(catalog.films, rematchMode);
     const created = await createMatchAtomically(pool, {
       id: randomUUID(), mode: rematchMode, playerA: match.player_a_id, playerB: match.player_b_id,
-      countryA: match.country_a, countryB: match.country_b, questions, rated: match.rated,
+      // A bot's snapshot may predate the bot-country repair, so use its current country.
+      countryA: opponentId === match.player_a_id && opponentResult.rows[0]?.is_bot ? opponentResult.rows[0].country_code : match.country_a,
+      countryB: opponentId === match.player_b_id && opponentResult.rows[0]?.is_bot ? opponentResult.rows[0].country_code : match.country_b,
+      questions, rated: match.rated,
     });
     if (!created.created && ![created.active.player_a_id, created.active.player_b_id].includes(match.player_a_id)) {
       state.closed = "active_match";
@@ -989,6 +1030,8 @@ app.post("/v1/matches/:id/answers", async (request) => {
 
 app.setNotFoundHandler(async (request, reply) => {
   if (request.method !== "GET" && request.method !== "HEAD") return reply.code(404).send({ error: "not_found" });
+  // The site sends /v1 back to this API, so forwarding an unknown API path would loop.
+  if (/^\/+v1(?:[/?#]|$)/i.test(request.raw.url ?? "")) return reply.code(404).send({ error: "not_found" });
   try {
     const upstreamUrl = new URL(request.raw.url ?? "/", config.frontendOrigin);
     const upstream = await fetch(upstreamUrl, {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, CheckIcon, ExportIcon, ListIcon, UserCircleIcon, UsersThreeIcon, XIcon, XLogoIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ExportIcon, ListIcon, UserCircleIcon, UsersThreeIcon, XIcon, XLogoIcon } from "@phosphor-icons/react";
 import { MAX_VOLUME, MusicSwitch, VolumeControl } from "@/components/audio-controls";
 import BrandMark from "@/components/brand-mark";
 import Confetti from "@/components/confetti";
@@ -13,7 +13,13 @@ import { FLIGHT_MS, FlyingPoints, PointsLeft, RoundMarks, ScorePoints } from "@/
 import ModeIcon from "@/components/mode-icon";
 import PlayerStats, { type ApiRating } from "@/components/player-stats";
 import RatingResult, { type RatingChange } from "@/components/rating-result";
+import ResultStreak from "@/components/result-streak";
+import StreakChip from "@/components/streak-chip";
+import NavDropdown from "@/components/nav-dropdown";
+import SiteFooter from "@/components/site-footer";
+import TipLayer from "@/components/tip-layer";
 import { trackAnalytics } from "@/lib/analytics";
+import { countryCode, countryHref } from "@/lib/countries";
 import { modes, ROUND_DURATION_SECONDS, type BaseGameMode, type GameMode } from "@/lib/game";
 import { appendShareUrl, buildResultMessage as makeResultMessage } from "@/lib/share-copy";
 import { SOCIAL_CARD_SHARE_URL } from "@/lib/site-metadata";
@@ -55,6 +61,8 @@ const transferableLocalStorageKeys = [
   "cinenations-volume",
   "cinenations-music-v3",
 ];
+// Keeps the selected category across a visit to a stats page.
+const RETURN_MODE_KEY = "cinema-league-return-mode";
 
 function triggerHaptic(pattern: number | number[]) {
   if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(pattern);
@@ -102,6 +110,7 @@ export default function CinemaLeague() {
   const [mode, setMode] = useState<GameMode>("mixed");
   const [country, setCountry] = useState("");
   const [googleProfile, setGoogleProfile] = useState<GoogleProfile | null>(null);
+  const [username, setUsername] = useState<string | null>(null);
   const [googleAuthStatus, setGoogleAuthStatus] = useState<"checking" | "available" | "not-configured" | "unavailable">("checking");
   const [authBusy, setAuthBusy] = useState(false);
   const [screen, setScreen] = useState<Screen>("home");
@@ -118,6 +127,7 @@ export default function CinemaLeague() {
   const [apiPlayerId, setApiPlayerId] = useState("");
   const [apiRatings, setApiRatings] = useState<Record<string, ApiRating>>({});
   const [countryLeaderboard, setCountryLeaderboard] = useState<BoardEntry[]>([]);
+  const [ownCountry, setOwnCountry] = useState<BoardEntry | null>(null);
   const [leaderboardState, setLeaderboardState] = useState<"loading" | "loaded" | "unavailable">("loading");
   const [queueMode, setQueueMode] = useState<GameMode | null>(null);
   const [liveMatchId, setLiveMatchId] = useState("");
@@ -173,7 +183,19 @@ export default function CinemaLeague() {
     const proposalName = modes.find((item) => item.id === rematchProposal.mode)?.name ?? selectedMode.name;
     return `Rematch proposed in ${proposalName}. It starts when both players agree.`;
   })();
-  const displayedCountryLeaderboard = countryLeaderboard.slice(0, 10);
+  const ownCountryCode = countryCode(country);
+  const ownCountryListed = countryLeaderboard.some((entry) => countryCode(entry.country) === ownCountryCode);
+  const countryQuery = ownCountryCode ? `&country=${ownCountryCode}` : "";
+  const ownCountryRow = ownCountry && countryCode(ownCountry.country) === ownCountryCode ? ownCountry : null;
+  // Leaving the home screen now would strand a match or invite that is still being set up.
+  const statsLinksBlocked = isPairing || Boolean(pendingInviteCode);
+  const openStatsPage = (event: React.MouseEvent) => {
+    if (statsLinksBlocked) return event.preventDefault();
+    window.sessionStorage.setItem(RETURN_MODE_KEY, mode);
+    // So that Back lands on the section the visitor left from.
+    const section = event.currentTarget.closest("section[id]")?.id;
+    if (section) window.history.replaceState(window.history.state, "", `#${section}`);
+  };
   const activeQuestion = liveState?.question;
   const activeFilm = activeQuestion?.film;
   const musicToggleLabel = musicEnabled ? (musicPlaybackActive ? "Turn music off" : "Start music") : "Turn music on";
@@ -334,22 +356,30 @@ export default function CinemaLeague() {
     }
   };
 
-  const signOutFromGoogle = async () => {
-    if (!apiBase || !deviceId) return setNotice("Your profile is still loading. Try again in a moment.");
-    setAuthBusy(true);
-    try {
-      const response = await fetch(`${apiBase}/v1/auth/logout`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Device-ID": deviceId },
-        body: "{}",
-      });
-      if (!response.ok) throw new Error("Could not sign out of Google.");
-      window.location.reload();
-    } catch (error) {
-      setAuthBusy(false);
-      setNotice(error instanceof Error ? error.message : "Could not sign out of Google.");
-    }
-  };
+  useEffect(() => {
+    const saved = window.sessionStorage.getItem(RETURN_MODE_KEY);
+    window.sessionStorage.removeItem(RETURN_MODE_KEY);
+    const savedMode = modes.find((item) => item.id === saved);
+    if (savedMode) setMode(savedMode.id);
+  }, []);
+
+  // The browser jumps to a #section before the table rows have loaded, when the page is still too short.
+  // Scroll again once they arrive, unless the visitor has started scrolling.
+  const returnSectionRef = useRef("");
+  useEffect(() => {
+    const hash = window.location.hash;
+    returnSectionRef.current = hash === "#table" || hash === "#device-stats" ? hash.slice(1) : "";
+    const cancel = () => { returnSectionRef.current = ""; };
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    events.forEach((name) => window.addEventListener(name, cancel, { once: true, passive: true }));
+    return () => events.forEach((name) => window.removeEventListener(name, cancel));
+  }, []);
+
+  useEffect(() => {
+    if (leaderboardState !== "loaded" || !returnSectionRef.current) return;
+    document.getElementById(returnSectionRef.current)?.scrollIntoView();
+    returnSectionRef.current = "";
+  }, [leaderboardState]);
 
   useEffect(() => {
     if (!apiBase || !deviceId) return;
@@ -365,6 +395,7 @@ export default function CinemaLeague() {
       setApiPlayerId(session.playerId);
       setApiRatings(session.ratings ?? {});
       setGoogleProfile(session.googleProfile ?? null);
+      setUsername(session.username ?? null);
       setGoogleAuthStatus(session.googleAuthAvailable === true ? "available" : "not-configured");
       if (session.countryCode) setCountry(session.countryCode);
     }).catch(() => {
@@ -385,20 +416,23 @@ export default function CinemaLeague() {
     if (screen !== "home") return;
     let stopped = false;
     let busy = false;
+    let hasLoaded = false;
     setLeaderboardState("loading");
     const refreshLeaderboard = async () => {
       if (stopped || busy || document.visibilityState === "hidden") return;
       busy = true;
       try {
-        const response = await fetch(`${apiBase}/v1/leaderboard?scope=countries&mode=${mode}&limit=10`);
+        const response = await fetch(`${apiBase}/v1/leaderboard?scope=countries&mode=${mode}&limit=100${countryQuery}`);
         if (!response.ok) throw new Error("Leaderboard unavailable");
         const result = await response.json();
         if (!stopped) {
+          hasLoaded = true;
           setCountryLeaderboard(result.entries ?? []);
+          setOwnCountry(result.own ?? null);
           setLeaderboardState("loaded");
         }
       } catch {
-        if (!stopped) {
+        if (!stopped && !hasLoaded) {
           setCountryLeaderboard([]);
           setLeaderboardState("unavailable");
         }
@@ -415,7 +449,7 @@ export default function CinemaLeague() {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [apiBase, mode, screen]);
+  }, [apiBase, mode, screen, countryQuery]);
 
   const fetchLiveState = useCallback(async (matchId: string) => {
     const response = await fetch(`${apiBase}/v1/matches/${matchId}`, { headers: { "X-Device-ID": deviceId } });
@@ -494,9 +528,9 @@ export default function CinemaLeague() {
       if (playerRatingEvent) setRatingChange({ before: playerRatingEvent.before_rating, after: playerRatingEvent.after_rating, delta: playerRatingEvent.delta, isBest: playerRatingEvent.is_best === true });
       setScreen("result");
       if (apiBase && next.rated !== false) {
-        fetch(`${apiBase}/v1/leaderboard?scope=countries&mode=${next.mode}&limit=10`)
+        fetch(`${apiBase}/v1/leaderboard?scope=countries&mode=${next.mode}&limit=100${countryQuery}`)
           .then(async (response) => response.ok ? response.json() : null)
-          .then((result) => { if (result?.entries) { setCountryLeaderboard(result.entries); setLeaderboardState("loaded"); } })
+          .then((result) => { if (result?.entries) { setCountryLeaderboard(result.entries); setOwnCountry(result.own ?? null); setLeaderboardState("loaded"); } })
           .catch(() => {});
       }
       if (next.rated !== false && !liveResultRef.current && apiBase && deviceId) {
@@ -504,7 +538,7 @@ export default function CinemaLeague() {
         refreshRatings();
       }
     }
-  }, [apiBase, apiPlayerId, deviceId, playAnswerFeedback, playMatchWin, refreshRatings]);
+  }, [apiBase, apiPlayerId, deviceId, playAnswerFeedback, playMatchWin, refreshRatings, countryQuery]);
 
   const enterRematch = useCallback(async (matchId: string) => {
     setLiveMatchId(matchId);
@@ -1101,11 +1135,12 @@ export default function CinemaLeague() {
       if (event.button !== 0 || !(event.target instanceof Element)) return;
       const control = event.target.closest("button:not(:disabled), a");
       pressedControlRef.current = control;
-      if (control) playTap();
+      if (control && !control.matches("[data-stats-link]")) playTap();
     }} onClickCapture={(event) => {
       if (!(event.target instanceof Element)) return;
       const control = event.target.closest("button, a");
-      if (!control) return;
+      // Stats links leave this screen, which would cut the tap sound and music off mid-note.
+      if (!control || control.matches("[data-stats-link]")) return;
       // A keyboard activation has no press before it.
       if (pressedControlRef.current !== control) playTap();
       pressedControlRef.current = null;
@@ -1126,13 +1161,22 @@ export default function CinemaLeague() {
         </a>
         {screen === "home" && <>
           <nav className={mobileNavOpen ? "mobile-nav-open" : ""} aria-label="Main navigation">
-            <a href="#device-stats" onClick={() => setMobileNavOpen(false)}>Your stats</a>
-            <a href="#table" onClick={() => setMobileNavOpen(false)}>Country table</a>
+            <a className="nav-in-menu" href="#device-stats" onClick={() => setMobileNavOpen(false)}>Your stats</a>
+            <NavDropdown label="Leaderboard">
+              <Link href="/leaderboard" prefetch={false} data-stats-link aria-disabled={statsLinksBlocked || undefined} onClick={openStatsPage}>Players</Link>
+              <a href="#table" onClick={() => setMobileNavOpen(false)}>Countries</a>
+            </NavDropdown>
           </nav>
-          <button className="header-profile-button" type="button" aria-label={googleProfile ? "Sign out of Google" : "Sign in with Google"} title={googleProfile?.email ?? "Google profile"} disabled={authBusy || (!googleProfile && googleAuthStatus !== "available")} onClick={() => void (googleProfile ? signOutFromGoogle() : signInWithGoogle())}>
-            <UserCircleIcon className="icon" weight={googleProfile ? "fill" : "bold"} aria-hidden="true" />
-            <span>{authBusy ? "Working…" : googleProfile ? "Sign out" : googleAuthStatus === "checking" ? "Checking…" : googleAuthStatus === "unavailable" ? "Unavailable" : googleAuthStatus === "not-configured" ? "Set up sign-in" : "Sign in"}</span>
-          </button>
+          {googleProfile ? (
+            <Link className="header-profile-button" href="/account" prefetch={false} data-stats-link aria-label={username ? `Your account, ${username}` : "Your account"} data-tip={username ?? "Your account"} aria-disabled={statsLinksBlocked || undefined} onClick={openStatsPage}>
+              <UserCircleIcon className="icon" weight="fill" aria-hidden="true" />
+            </Link>
+          ) : (
+            <button className="header-profile-button" type="button" aria-label="Sign in with Google" title="Google profile" disabled={authBusy || googleAuthStatus !== "available"} onClick={() => void signInWithGoogle()}>
+              <UserCircleIcon className="icon" weight="bold" aria-hidden="true" />
+              <span>{authBusy ? "Working…" : googleAuthStatus === "checking" ? "Checking…" : googleAuthStatus === "unavailable" ? "Unavailable" : googleAuthStatus === "not-configured" ? "Set up sign-in" : "Sign in"}</span>
+            </button>
+          )}
           {musicSwitch}
           <button className="nav-menu-button" type="button" aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((open) => !open)}>{mobileNavOpen ? <XIcon className="icon" weight="bold" aria-hidden="true" /> : <ListIcon className="icon" weight="bold" aria-hidden="true" />}</button>
         </>}
@@ -1174,7 +1218,7 @@ export default function CinemaLeague() {
             </div>
 
             <section className="device-stats" id="device-stats">
-              <h2>Your live stats</h2>
+              <div className="device-stats-heading"><h2><Link className="device-stats-link" href={`/player?mode=${mode}`} prefetch={false} data-stats-link aria-disabled={statsLinksBlocked || undefined} onClick={openStatsPage}>Your live stats</Link></h2><StreakChip playerId={apiPlayerId || null} /></div>
               <PlayerStats rating={apiRatings[mode]} />
             </section>
           </section>
@@ -1182,7 +1226,11 @@ export default function CinemaLeague() {
           <section className="table-section" id="table">
             <div className="table-layout">
               <div className="table-intro"><h2>Country rankings</h2><p>{apiBase ? `${selectedMode.name} · Ranked by Elo` : "Rankings appear after the first match between countries."}</p></div>
-              <CountryRankings entries={displayedCountryLeaderboard} country={country} emptyMessage={leaderboardState === "loading" ? "Loading country ratings…" : leaderboardState === "unavailable" ? "Country ratings are unavailable right now." : "Country ratings appear after the first ranked match between different countries."} />
+              <CountryRankings own={ownCountryRow} entries={countryLeaderboard} country={country} rowLink={(name) => {
+                const code = countryCode(name);
+                return code && <Link className="row-link" href={`${countryHref(code)}?mode=${mode}`} prefetch={false} data-stats-link aria-label={`${name} stats`} aria-disabled={statsLinksBlocked || undefined} onClick={openStatsPage} />;
+              }} emptyMessage={leaderboardState === "loading" ? "Loading country ratings…" : leaderboardState === "unavailable" ? "Country ratings are unavailable right now." : "Country ratings appear after the first ranked match between different countries."} />
+                {ownCountryCode && leaderboardState !== "loading" && !ownCountryListed && !ownCountryRow && <Link className="own-country-link" href={`${countryHref(ownCountryCode)}?mode=${mode}`} prefetch={false} data-stats-link aria-disabled={statsLinksBlocked || undefined} onClick={openStatsPage}><span><CountryFlag country={country} className="leaderboard-country-flag" />Your country: {country}</span></Link>}
             </div>
           </section>
 
@@ -1247,6 +1295,7 @@ export default function CinemaLeague() {
           {liveState?.rated !== false && liveState?.ratingReason !== "pair_limit" && ratingChange
             ? <RatingResult change={ratingChange} history={ratingHistory} leftMatch={liveState?.youForfeited === true} />
             : <p className="result-rating-note">{liveState?.rated === false ? "Friendly match · ratings unchanged." : liveState?.ratingReason === "pair_limit" ? "This match was completed while the old repeat-opponent rating limit was active, so ratings did not change." : "Your match rating has been recorded."}</p>}
+          {liveState && liveState.rated !== false && !liveState.youForfeited && apiPlayerId && <ResultStreak playerId={apiPlayerId} matchId={liveState.id} />}
           {roundResults.length > 0 && <section className="result-rounds" aria-label="Round-by-round answers"><h2>Round-by-round answers</h2>{roundResults.map((review) => <RoundReviewCard key={review.index} review={review} youCountry={country} opponentCountry={opponent} />)}</section>}
           {(rematchState === "opponent" || rematchState === "waiting") && <p className="rematch-notice" role="status">{rematchProposalText}</p>}
           {categoryPickerOpen && resultModeEdited && <p className="rematch-draft">Selected {selectedMode.name}. Click Rematch to propose this category.</p>}
@@ -1263,17 +1312,8 @@ export default function CinemaLeague() {
 
       {notice && <div className="notice" role="status"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss message"><XIcon className="icon" weight="bold" aria-hidden="true" /></button></div>}
 
-      <footer className="site-footer">
-        <div className="footer-brand"><BrandMark /><span>Cinema League</span></div>
-        <p>Film data and backdrops via TMDB; Cinema League is not endorsed or certified by TMDB.<br />Thanks to <a href="https://elianiva.com" target="_blank" rel="noreferrer">Dicha</a> and <a href="https://slickeri.us" target="_blank" rel="noreferrer">Faris</a> for feedback and merge requests that helped make the site better.</p>
-        <nav className="footer-links" aria-label="Contact and legal">
-          <a href="mailto:contact@drepram.com">Contact</a>
-          <a href="https://x.com/drepram" target="_blank" rel="noreferrer"><XLogoIcon className="icon" weight="bold" aria-label="X" /> @drepram</a>
-          <Link href="/privacy">Privacy policy</Link>
-          <Link href="/terms">Terms of use</Link>
-          <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">About TMDB <ArrowUpRightIcon className="icon" weight="bold" aria-hidden="true" /></a>
-        </nav>
-      </footer>
+      <SiteFooter />
+      <TipLayer />
     </main>
   );
 }

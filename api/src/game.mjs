@@ -79,6 +79,11 @@ export function publicQuestion(question, index) {
   return { index, mode: question.mode, prompt: question.prompt, options: question.options, film: { id: question.film.id, backdropPath: question.film.backdropPath } };
 }
 
+// Answer keys are unique per player, so the key must identify the match as well as the round.
+export function timeoutAnswerKey(matchId, roundIndex, playerId) {
+  return `timeout:${matchId}:${roundIndex}:${playerId}`;
+}
+
 export function answerPoints(isCorrect, deadlineAt, submittedAt = Date.now()) {
   if (!isCorrect) return 0;
   const durationMs = 15_000;

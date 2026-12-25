@@ -25,13 +25,19 @@ This stays a modular monolith. A queue broker or multiple API services is not ne
 | `tmdb:catalog:stale:v4` | Last successful catalogue | 7 days; served if TMDB fails |
 | `tmdb:catalog:lock:v4` | Random refresh owner token | 120 seconds; Lua compare-delete releases it |
 | `ratelimit:tmdb:global` | Shared token-bucket state | Refilled at configured rate, default 4 requests/second and burst of 10 |
-| `ratelimit:api:<device-hash-or-ip>` | API request token bucket | Default burst 90, refill 3 requests/second |
+| `rate:api:<device-hash-or-ip>` | API request token bucket | Default burst 90, refill 3 requests/second |
+| `rate:stats:<ip>` | Token bucket for the public statistics routes | Burst 60, refill 2 requests/second |
+| `stats:v1:player:<id>:<mode>:<range>` | Cached `PlayerStats` response | 20 seconds |
+| `stats:v1:streaks:<id>` | Cached match history behind `/streaks`; date-dependent fields are computed on every request | 20 seconds |
+| `stats:v1:country:<code>:<mode>:<range>` | Cached `CountryStats` response | 20 seconds |
+| `stats:v1:global-question-types:<mode>:<range>` | All-player accuracy baseline for country pages | 20 seconds |
 | `matchmaking:queue:<mode>` | Waiting player IDs, ordered by enqueue time | Ephemeral; old entries are removed after 2 minutes |
 | `matchmaking:lock:<mode>` | Queue-pairing lock token | 120 seconds, atomic Redis `SET NX PX`; covers a cold combined catalogue refresh |
 | `matchmaking:player-lock:<player-id>` | Prevents one device entering parallel mode queues | 120 seconds, compare-delete Lua release |
 | `matchmaking:result:<mode>:<player-id>` | Newly created match ID | 2 minutes; the durable match is in PostgreSQL |
 | `cinenations:bot:busy:<player-id>` | Prevents the bot runner from assigning one bot twice | 10-minute lease, released after the match |
-| `leaderboard:v1:<scope>:<mode>` | Sorted set of player or country IDs scored by Elo | 60-second index lease; read with Redis 6.0-compatible `ZREVRANGE WITHSCORES`; rebuilt from PostgreSQL after cache loss or a missed update |
+| `leaderboard:v3:<scope>:<mode>` | Sorted set of player or country IDs scored by Elo | 60-second index lease; dropped when a rating changes; read with Redis 6.0-compatible `ZREVRANGE WITHSCORES`; rebuilt from PostgreSQL on the next read |
+| `leaderboard:v3:generation:<scope>:<mode>` | Update counter that stops a rebuild publishing stale ratings | 1 hour |
 
 TMDB refresh uses cache-aside and a Redis lock so concurrent catalogue misses cause one refresh. TMDB calls pass through a shared Redis token bucket. If TMDB is unavailable, the service serves the last successful combined catalogue. Redis is not the source of truth for player ratings or completed matches.
 
@@ -88,6 +94,56 @@ Twenty-two background opponents are seeded across major ranking countries and re
 | `POST /v1/matches/:id/rematch` | Request or accept a same-opponent rematch |
 | `GET /v1/leaderboard?scope=players&mode=...` | Device leaderboard for one mode |
 | `GET /v1/leaderboard?scope=countries&mode=...` | Country leaderboard for one mode |
+| `PATCH /v1/me/username` | Signed-in players set `{ username }`: 3-20 letters, numbers or underscores, unique ignoring capitals, changeable once every 30 days |
+| `GET /v1/leaderboard/players?mode&country&q&page&player` | Public board of signed-in humans with 5 or more games, 25 per page. `country` (ISO code) ranks within that country, `q` finds names without changing ranks, `player` adds that player's rank |
+| `GET /v1/players/:playerId/stats?mode&range` | Public player statistics |
+| `GET /v1/players/:playerId/streaks` | Public day, win and correct-answer streaks |
+| `GET /v1/players/:playerId/matches?mode&range&opponent&q&result&type&forfeit&sort&limit&page` | Public match history. `q` (40 characters) finds an opponent, opponent country or film; `result` is win, draw or loss; `type` is ranked or unrated; `forfeit=any`; `sort` is newest (default) or oldest. Numbered pages; `total` counts every match the filters allow |
+| `GET /v1/players/:playerId/matches/:matchId` | Round-by-round review of a completed match |
+| `GET /v1/countries/:code/stats?mode&range` | Public country statistics |
+| `GET /v1/countries/:code/matches?mode&range&opponent&q&result&forfeit&sort&limit&page` | Country match history, with the same search and filters |
+
+## Public statistics
+
+Response shapes are defined in `src/lib/stats-types.ts` and built by `api/src/stats.mjs`. The six statistics routes are public, read-only and need no `X-Device-ID`; they never create or modify a player. Every profile is public under a generated handle or chosen username. Email, Google profile, device hashes and last-seen times are never returned.
+
+- With `mode=all`, country and player stats pick no category: `history` is null, `histories` has one line per category played, and `topPlayers.leaders` holds the first-ranked player of each. Country `contributors` and a category's `topPlayers.players` run to 100 entries.
+- Page figures add up at most the newest 50,000 matches of a player or country. Match lists and their totals cover every match.
+- `rankHistory` lists, per category, the rank at the end of each UTC day since first ranked. `history.points[].opponent` and `highlights[].opponent` are players with a `guest` flag.
+- `mode` is `all` (default) or a game mode; `range` is `7d`, `30d`, `90d` or `all` (default). `opponent` is an ISO alpha-2 country code. `limit` defaults to 20 and is capped at 100. `page` starts at 1 and goes up to 2000; every response carries `total`, `page` and `pageSize`.
+- Invalid values return 400. An unknown player, country or match returns 404. A match that is active, or that the player was not in, also returns 404.
+- Only completed matches count, and a forfeit is a loss for the forfeiter. Records, charts and breakdowns use rated matches; unrated friend matches appear only in the player's match list and review. Country figures also require two different countries.
+- Only revealed rounds count. A revealed round with no stored answer is a timeout.
+- `highlights[].value`: `best-win` is the beaten opponent's pre-match rating, `biggest-margin` points, `fastest-answer` milliseconds, `perfect-matches` the number of matches with 5 correct answers (linked to the latest), `biggest-gain` rating points. A highlight with no data is omitted.
+- `comebacks` covers matches that reached round 3 with the player behind after two rounds. `topPlayers[].rank` is the position within that country. `byQuestionType.global*` covers both sides of all ranked cross-country matches under the same filters.
+
+### Streaks
+
+`GET /v1/players/:playerId/streaks` takes no filters. It covers all time and every category, and counts completed rated matches only.
+
+```json
+{
+  "day": { "current": 3, "best": 9, "playedToday": false, "days": [{ "day": "2026-01-01", "matches": 2 }], "resetsAt": "2026-01-15T00:00:00.000Z" },
+  "wins": { "current": 1, "best": 6 },
+  "answers": { "current": 4, "best": 17 }
+}
+```
+
+- Days are UTC. A day counts when the player completed at least one rated match that they did not forfeit. `day.current` is the run ending today, or ending yesterday (still alive until `resetsAt`); otherwise 0.
+- `day.days` always has the last 14 UTC days, oldest first, zeros included. `matches` counts the matches that qualify, so a forfeited match is not in it.
+- `wins` follows completion order. A draw or loss ends the run; forfeiting is a loss and an opponent's forfeit is a win.
+- `answers` follows match completion, then round. A wrong or timed-out revealed round ends the run. Rounds left unrevealed by a forfeit are ignored.
+- The match history is cached for 20 seconds; `playedToday`, `current`, `days` and `resetsAt` are computed from the server clock on every request.
+
+At most 3 statistics reads, the player board included, run at once, so live matches keep the rest of the PostgreSQL pool. Up to 50 more wait; beyond that, or when one statement takes over 8 seconds, the route returns 503 `stats_busy`.
+
+Per-address limits (IPv6 grouped by /64) use `CF-Connecting-IP`, or else the address Nginx appends to `X-Forwarded-For`. The Pages Function sets `X-Real-IP` to the visitor, which is what Cloudflare forwards as `CF-Connecting-IP` while both hostnames stay in one zone. If the API ever moves to another zone, every visitor arrives as `2a06:98c0:3600::103` and shares one bucket. A client that reaches the VPS origin directly can forge `CF-Connecting-IP`; restrict the origin to Cloudflare if that matters.
+
+Usernames replace the generated handle everywhere. Profile ranks and a country's `topPlayers` and `contributors` count signed-in humans only, matching `/v1/leaderboard/players`. `topPlayers` and `contributors` need 5 or more rated games in a category, and `contributors` adds up only the categories where the player has them. Pages: `/leaderboard` and `/account`.
+
+## Bot countries
+
+Bots call the API from the server, so their country comes from `bot_devices` and never from the request address. The schema script repairs bot player rows on every boot. It does not rewrite the country snapshots of matches already played, or the country ratings derived from them.
 
 ## Local run
 
@@ -98,6 +154,12 @@ docker compose up -d --build
 curl http://127.0.0.1:4100/health
 pnpm --dir api test
 pnpm --dir api smoke
+```
+
+The statistics integration test is skipped unless `STATS_TEST_DATABASE_URL` is set. It **wipes** that database (its name must end in `_it`) and flushes `STATS_TEST_REDIS_URL` (default `redis://127.0.0.1:6379/3`):
+
+```sh
+STATS_TEST_DATABASE_URL=postgres://user:password@127.0.0.1:5432/cinenations_stats_it pnpm --dir api test
 ```
 
 To test one device registration, send a UUID in `X-Device-ID`:

@@ -1,0 +1,45 @@
+/* Player stats page only. */
+.st-profile-body{display:flex;flex-direction:column;min-width:0}
+.st-profile{min-width:0}
+.st-profile-title{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:28px;overflow-wrap:anywhere}
+.st-profile-title .page-title{min-width:0;margin-bottom:0}
+.st-profile-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.st-gap{margin-top:12px!important}
+.st-note{margin-top:8px!important;font-size:13px}
+.st-subhead{margin-bottom:12px!important;font-size:15px;font-weight:700}
+.st-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 32px;align-items:start}
+.st-highlights>li{padding:12px 16px}
+.st-highlights>li:nth-child(odd){background:var(--panel)}
+.st-highlight{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px}
+.st-highlight-value{font-size:28px;font-weight:700;line-height:1.2;letter-spacing:-.045em}
+@media(max-width:640px){
+  .st-columns{grid-template-columns:minmax(0,1fr)}
+  .st-highlights>li{padding-inline:8px}
+}
+
+/* Streaks: the day streak across the top, the two runs under it */
+.st-streaks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.st-streaks>*{margin-top:0!important}
+.st-streak-day{grid-column:1/-1}
+.st-flame{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.st-flame>svg{flex:none;width:52px;height:52px;color:var(--gold)}
+.st-flame-out>svg{color:var(--st-muted)}
+.st-flame-count strong{font-size:58px;line-height:.9;letter-spacing:-.045em;color:var(--gold)}
+.st-flame-out .st-flame-count strong{color:var(--st-muted)}
+.st-flame>p:last-child{margin-left:auto}
+.st-streak-status{margin-top:12px!important;font-weight:600}
+.st-days{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px}
+.st-days li{height:32px;background:var(--empty);cursor:help;transition:filter .12s,scale .2s var(--spring)}
+.st-days li.st-day-played{background:var(--gold)}
+.st-days li.st-day-open{background:transparent;border:2px dashed var(--gold)}
+.st-days li.tip-on{filter:brightness(1.18);scale:1 1.2}
+.st-days-axis,.st-milestone-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.st-days-axis{margin-top:6px!important;color:var(--st-muted);font-size:12px}
+.st-milestone-head{flex-wrap:wrap;margin-bottom:6px!important;font-size:14px}
+.st-run>*+*{margin-top:4px}
+.st-run-value strong{font-size:40px;line-height:1.1;letter-spacing:-.045em}
+@media(max-width:640px){
+  .st-streak-day{padding:20px 16px}
+  .st-run{padding:16px}
+  .st-days{gap:3px}
+}

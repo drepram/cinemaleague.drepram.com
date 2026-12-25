@@ -1,0 +1,33 @@
+/* Country page only. Shared pieces live in ../../stats.css. */
+.st-country{display:flex;flex-direction:column;min-width:0}
+.st-country-head{display:flex;align-items:flex-start;gap:18px;min-width:0}
+.st-country-head>div{min-width:0}
+.st-country-head .st-country-flag{width:64px;height:48px;margin-top:6px}
+.st-country-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:12px!important}
+.st-country-tiles .st-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+.st-rivals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px}
+.st-rivals li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:16px;background:var(--panel)}
+.st-rivals h3{color:var(--st-muted);font-size:13px;font-weight:700}
+.st-rivals p{font-size:14px}
+.st-rivals p strong{font-size:34px;letter-spacing:-.045em}
+.st-rivals .button{margin-top:auto}
+.st-rivals .st-rival-net{margin-bottom:10px}
+.st-player-cell{width:100%;min-width:0}
+.st-strength{display:flex;flex-direction:column;gap:16px}
+.st-strength li>div:first-child{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;margin-bottom:6px}
+.st-strength li>div:first-child>span:first-child{display:inline-flex;align-items:center;gap:8px}
+.st-strength strong{color:var(--cream)}
+@media(max-width:640px){.st-country-tiles .st-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){
+  .st-country-head{gap:12px}
+  .st-country-head .st-country-flag{width:40px;height:30px}
+}
+.st-country-head .page-title{margin-bottom:0}
+.st-leaders{display:flex;flex-direction:column;gap:8px}
+.st-leaders li{position:relative;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;align-items:center;gap:4px 16px;min-height:56px;padding:10px 16px;background:var(--panel);transition:translate .18s var(--spring),box-shadow .18s}
+.st-leaders li:hover{translate:0 -3px;box-shadow:0 4px 0 var(--slate-side)}
+.st-leader-mode{display:flex;align-items:center;gap:10px;color:var(--st-muted);font-size:15px;font-weight:600}
+.st-leader-mode .icon{flex:none;width:20px;height:20px;color:var(--gold)}
+.st-leaders strong{overflow-wrap:anywhere}
+.st-leader-rating{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+@media(max-width:480px){.st-leaders li{grid-template-columns:minmax(0,1fr) auto}.st-leader-mode{grid-column:1/-1}}
