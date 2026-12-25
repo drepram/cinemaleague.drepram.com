@@ -167,31 +167,33 @@ async function loadCatalog(redis, config) {
   return { source: "tmdb", generatedAt: new Date().toISOString(), films: combined };
 }
 
+async function refreshCatalog(redis, config, token) {
+  try {
+    const catalog = applyPrimaryCountryOverrides(await loadCatalog(redis, config));
+    await redis.set(cacheKey, JSON.stringify(catalog), { EX: config.catalogTtlSeconds });
+    await redis.set(staleKey, JSON.stringify(catalog), { EX: config.catalogStaleSeconds });
+    return catalog;
+  } finally {
+    await releaseLock(redis, lockKey, token).catch(() => {});
+  }
+}
+
 export async function getFilmCatalog(redis, config) {
   const fresh = await readCache(redis, cacheKey);
   if (fresh) return applyPrimaryCountryOverrides(fresh);
   const stale = await readCache(redis, staleKey);
   const token = randomUUID();
   const acquired = await redis.set(lockKey, token, { NX: true, PX: 600000 });
-  if (!acquired) {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      const refreshed = await readCache(redis, cacheKey);
-      if (refreshed) return applyPrimaryCountryOverrides(refreshed);
-    }
-    if (stale) return { ...applyPrimaryCountryOverrides(stale), stale: true };
-    throw new Error("TMDB catalogue is warming; retry shortly");
+  if (stale) {
+    // Players get the older catalogue at once; the refresh carries on without them.
+    if (acquired) refreshCatalog(redis, config, token).catch((error) => console.error("Catalogue refresh failed:", error));
+    return { ...applyPrimaryCountryOverrides(stale), stale: true };
   }
-
-  try {
-    const catalog = applyPrimaryCountryOverrides(await loadCatalog(redis, config));
-    await redis.set(cacheKey, JSON.stringify(catalog), { EX: config.catalogTtlSeconds });
-    await redis.set(staleKey, JSON.stringify(catalog), { EX: config.catalogStaleSeconds });
-    return catalog;
-  } catch (error) {
-    if (stale) return { ...applyPrimaryCountryOverrides(stale), stale: true };
-    throw error;
-  } finally {
-    await releaseLock(redis, lockKey, token).catch(() => {});
+  if (acquired) return refreshCatalog(redis, config, token);
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const refreshed = await readCache(redis, cacheKey);
+    if (refreshed) return applyPrimaryCountryOverrides(refreshed);
   }
+  throw new Error("TMDB catalogue is warming; retry shortly");
 }

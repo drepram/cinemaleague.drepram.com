@@ -51,6 +51,13 @@ function correctAnswer(film, mode) {
   return null;
 }
 
+/** The API serves the stale catalogue while the fresh one is missing, so bots read it too. */
+async function loadFilms() {
+  const cached = await redis.get("tmdb:catalog:v4") ?? await redis.get("tmdb:catalog:stale:v4");
+  const catalog = JSON.parse(cached ?? "null");
+  return new Map((catalog?.films ?? []).map((film) => [film.id, film]));
+}
+
 function shuffleBots(bots) {
   const shuffled = [...bots];
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
@@ -117,8 +124,7 @@ async function tryPairBot(mode, bots) {
       const result = await callApi("/v1/matches/queue", bot.deviceId, { method: "POST", body: { mode, countryCode: bot.countryCode } });
       if (result.status === "matched" && result.matchId) {
         console.log(`Bot ${bot.countryCode} joined a ${mode} match.`);
-        const catalog = JSON.parse(await redis.get("tmdb:catalog:v4") ?? "null");
-        const filmsById = new Map((catalog?.films ?? []).map((film) => [film.id, film]));
+        const filmsById = await loadFilms();
         transferred = true;
         runningBotMatches.add(result.matchId);
         void playMatch(result.matchId, bot, filmsById)
@@ -175,8 +181,7 @@ async function tryStartBotSparring(bots) {
       const joined = await callApi(`/v1/friends/${invite.code}/join`, botB.deviceId, { method: "POST", body: { countryCode: botB.countryCode } });
       if (joined.status !== "matched" || !joined.matchId) throw new Error("Bot scrimmage invite did not create a match");
       console.log(`Bot scrimmage: ${botA.countryCode} vs ${botB.countryCode} (${mode}).`);
-      const catalog = JSON.parse(await redis.get("tmdb:catalog:v4") ?? "null");
-      const filmsById = new Map((catalog?.films ?? []).map((film) => [film.id, film]));
+      const filmsById = await loadFilms();
       transferred = true;
       runningBotMatches.add(joined.matchId);
       void Promise.allSettled([playMatch(joined.matchId, botA, filmsById), playMatch(joined.matchId, botB, filmsById)])
@@ -221,8 +226,7 @@ async function resumeActiveBotMatches(bots) {
         heldLocks.push({ lockKey });
       }
       if (heldLocks.length !== participants.length) continue;
-      const catalog = JSON.parse(await redis.get("tmdb:catalog:v4") ?? "null");
-      const filmsById = new Map((catalog?.films ?? []).map((film) => [film.id, film]));
+      const filmsById = await loadFilms();
       runningBotMatches.add(match.id);
       transferred = true;
       void Promise.allSettled(participants.map((bot) => playMatch(match.id, bot, filmsById)))
